@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <title>Лабораторна робота №3 - Інтерполяція</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: sans-serif; background: #f4f7f6; padding: 20px; }
+        .container { max-width: 1100px; margin: auto; background: white; padding: 25px; border-radius: 10px; box-shadow: 0 0 15px rgba(0,0,0,0.1); }
+        h1, h2 { color: #2c3e50; text-align: center; }
+        .params { display: flex; gap: 10px; background: #ecf0f1; padding: 15px; border-radius: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+        input { padding: 8px; border: 1px solid #bdc3c7; border-radius: 4px; width: 80px; }
+        button { background: #27ae60; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        button:hover { background: #219150; }
+        .results-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .log-box { background: #fdfdfd; border: 1px solid #ddd; padding: 15px; font-family: monospace; font-size: 13px; height: 300px; overflow-y: auto; }
+        canvas { background: white; border: 1px solid #eee; margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Лабораторна робота №3</h1>
+    <h2>Інтерполяційні многочлени Лагранжа та Ньютона</h2>
+
+    <div class="params">
+        <label>a:</label> <input type="number" id="valA" value="0">
+        <label>b:</label> <input type="number" id="valB" value="3.1415">
+        <label>n (вузли):</label> <input type="number" id="valN" value="10">
+        <label>M (точки):</label> <input type="number" id="valM" value="10000">
+        <button onclick="calculateInterpolation()">Виконати обчислення</button>
+    </div>
+
+    <div class="results-grid">
+        <div>
+            <h3>Лог обчислень та порівняння:</h3>
+            <div id="log" class="log-box">Натисніть "Виконати", щоб побачити результати...</div>
+        </div>
+        <div>
+            <canvas id="mainChart"></canvas>
+        </div>
+    </div>
+</div>
+
+<script>
+const f = (x) => Math.sin(x); 
+
+let chartInstance = null;
+
+function calculateInterpolation() {
+    const a = parseFloat(document.getElementById('valA').value);
+    const b = parseFloat(document.getElementById('valB').value);
+    const n = parseInt(document.getElementById('valN').value);
+    const log = document.getElementById('log');
+    log.innerHTML = "";
+
+    let nodesCheb = [];
+    for (let k = 1; k <= n; k++) {
+        let x_k = 0.5 * ((a + b) + (b - a) * Math.cos(((2 * k - 1) / (2 * n)) * Math.PI));
+        nodesCheb.push({ x: x_k, y: f(x_k) });
+    }
+    const L = (x) => {
+        let res = 0;
+        for (let i = 0; i < n; i++) {
+            let p = 1;
+            for (let j = 0; j < n; j++) {
+                if (i !== j) p *= (x - nodesCheb[j].x) / (nodesCheb[i].x - nodesCheb[j].x);
+            }
+            res += nodesCheb[i].y * p;
+        }
+        return res;
+    };
+
+    let nodesRand = [];
+    for (let i = 0; i < n; i++) {
+        let x_r = a + Math.random() * (b - a);
+        nodesRand.push({ x: x_r, y: f(x_r) });
+    }
+    nodesRand.sort((a, b) => a.x - b.x);
+
+    let divDiff = [nodesRand.map(pt => pt.y)];
+    for (let j = 1; j < n; j++) {
+        let row = [];
+        for (let i = 0; i < n - j; i++) {
+            row.push((divDiff[j-1][i+1] - divDiff[j-1][i]) / (nodesRand[i+j].x - nodesRand[i].x));
+        }
+        divDiff.push(row);
+    }
+    const N_rand = (x) => {
+        let res = divDiff[0][0];
+        let p = 1;
+        for (let i = 1; i < n; i++) {
+            p *= (x - nodesRand[i-1].x);
+            res += divDiff[i][0] * p;
+        }
+        return res;
+    };
+
+    const h = (b - a) / (n - 1);
+    let nodesEq = [];
+    for (let i = 0; i < n; i++) {
+        let x_e = a + i * h;
+        nodesEq.push({ x: x_e, y: f(x_e) });
+    }
+
+    let finDiff = [nodesEq.map(pt => pt.y)];
+    for (let j = 1; j < n; j++) {
+        let row = [];
+        for (let i = 0; i < n - j; i++) {
+            row.push(finDiff[j-1][i+1] - finDiff[j-1][i]);
+        }
+        finDiff.push(row);
+    }
+
+    const factorial = (m) => m <= 1 ? 1 : m * factorial(m - 1);
+    
+    const Nf = (x) => {
+        let q = (x - nodesEq[0].x) / h;
+        let res = finDiff[0][0];
+        let qP = 1;
+        for (let i = 1; i < n; i++) {
+            qP *= (q - i + 1);
+            res += (finDiff[i][0] * qP) / factorial(i);
+        }
+        return res;
+    };
+
+    const step = (b - a) / 100;
+    let dataF = [], dataL = [], dataNr = [], dataNf = [];
+    let labels = [];
+
+    for (let x = a; x <= b + 0.001; x += step) {
+        labels.push(x.toFixed(2));
+        dataF.push(f(x));
+        dataL.push(L(x));
+        dataNr.push(N_rand(x));
+        dataNf.push(Nf(x));
+    }
+
+    let x_star1 = a + h/2;
+    let x_star2 = b - h/2;
+    
+    log.innerHTML += `<b>Результати для Варіанту №2:</b><br>`;
+    log.innerHTML += `Контрольна точка x1: ${x_star1.toFixed(4)}<br>`;
+    log.innerHTML += `f(x1): ${f(x_star1).toFixed(6)} | Nf(x1): ${Nf(x_star1).toFixed(6)}<br>`;
+    log.innerHTML += `Похибка Лагранжа: ${Math.abs(f(x_star1)-L(x_star1)).toExponential(3)}<br><br>`;
+    log.innerHTML += `Контрольна точка x2: ${x_star2.toFixed(4)}<br>`;
+    log.innerHTML += `f(x2): ${f(x_star2).toFixed(6)} | Nf(x2): ${Nf(x_star2).toFixed(6)}<br>`;
+
+    drawChart(labels, dataF, dataL, dataNr, dataNf);
+}
+
+function drawChart(labels, f, l, nr, nf) {
+    if (chartInstance) chartInstance.destroy();
+    const ctx = document.getElementById('mainChart').getContext('2d');
+    chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [
+                { label: 'f(x)', data: f, borderColor: 'black', borderWidth: 2, fill: false, pointRadius: 0 },
+                { label: 'Лагранж (Чебишов)', data: l, borderColor: 'red', borderDash: [5, 5], fill: false, pointRadius: 0 },
+                { label: 'Ньютон (Випадк)', data: nr, borderColor: 'blue', borderDash: [2, 2], fill: false, pointRadius: 0 },
+                { label: 'Ньютон (Вперед)', data: nf, borderColor: 'green', fill: false, pointRadius: 0 }
+            ]
+        },
+        options: { responsive: true, plugins: { title: { display: true, text: 'Порівняння інтерполяційних методів' } } }
+    });
+}
+</script>
+</body>
+</html>
